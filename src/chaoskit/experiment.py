@@ -255,7 +255,7 @@ def _parse_actions(raw: Any, errors: list[str]) -> list[Action]:
             ).strip():
                 errors.append(f"{prefix}.target.label_selector: required non-empty string")
                 ok = False
-            elif "namespace" in target and (
+            if "namespace" in target and (
                 not isinstance(target["namespace"], str)
                 or not target["namespace"].strip()
             ):

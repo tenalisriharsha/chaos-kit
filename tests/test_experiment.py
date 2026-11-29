@@ -184,6 +184,16 @@ def test_action_namespace_must_be_non_empty_string(namespace):
         parse_experiment(data)
 
 
+def test_action_reports_both_namespace_and_label_selector_errors():
+    target = {"namespace": 123, "label_selector": ""}
+    data = {**VALID, "actions": [{"type": "pod_kill", "target": target}]}
+    with pytest.raises(ExperimentError) as excinfo:
+        parse_experiment(data)
+    message = str(excinfo.value)
+    assert "actions[0].target.label_selector" in message
+    assert "actions[0].target.namespace" in message
+
+
 def test_unknown_top_level_key_rejected():
     data = {**VALID, "bogus": "whatever"}
     with pytest.raises(ExperimentError, match=r"experiment: unknown key\(s\) \['bogus'\]"):
