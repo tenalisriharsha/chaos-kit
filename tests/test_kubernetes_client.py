@@ -13,7 +13,19 @@ class ConfigException(Exception):
 
 
 class ApiException(Exception):
-    pass
+    """Mirrors kubernetes.client.exceptions.ApiException's shape and __str__."""
+
+    def __init__(self, status=None, reason=None, body=None):
+        self.status = status
+        self.reason = reason
+        self.body = body
+        super().__init__(str(self))
+
+    def __str__(self):
+        message = f"({self.status})\nReason: {self.reason}\n"
+        if self.body:
+            message += f"HTTP response body: {self.body}\n"
+        return message
 
 
 class MaxRetryError(Exception):
@@ -85,10 +97,12 @@ class FakeExecStream:
 @pytest.fixture
 def connected_client(stub_kubernetes, monkeypatch):
     """A CoreV1KubernetesClient whose config loads and whose exec is faked."""
-    exec_ = types.SimpleNamespace(calls=[], response=None, pods=[])
+    exec_ = types.SimpleNamespace(calls=[], response=None, pods=[], list_error=None)
 
     class CoreV1Api:
         def list_namespaced_pod(self, namespace, label_selector):
+            if exec_.list_error is not None:
+                raise exec_.list_error
             return types.SimpleNamespace(items=exec_.pods)
 
         def connect_get_namespaced_pod_exec(self, *args, **kwargs):
@@ -162,3 +176,59 @@ def test_list_pods_skips_terminating_and_not_running_pods(connected_client):
         _pod("api-d"),
     ]
     assert client.list_pods("default", "app=api") == ["api-b", "api-d"]
+
+
+def test_list_pods_rbac_forbidden_does_not_claim_unreachable(connected_client):
+    # Reproduced on a real kind cluster: a service account with no RBAC
+    # grants on pods gets a 403 Forbidden back from a cluster that answered
+    # immediately. Reporting that as "could not reach the Kubernetes API"
+    # sends an operator chasing a network outage that doesn't exist.
+    client, exec_ = connected_client
+    exec_.list_error = ApiException(
+        status=403,
+        reason="Forbidden",
+        body=(
+            '{"kind":"Status","message":"pods is forbidden: User '
+            '\\"system:serviceaccount:restricted-ns:limited-sa\\" cannot '
+            'list resource \\"pods\\" in API group \\"\\" in the namespace '
+            '\\"default\\""}'
+        ),
+    )
+    with pytest.raises(KubernetesError) as excinfo:
+        client.list_pods("default", "app=api")
+    message = str(excinfo.value)
+    assert "could not reach the Kubernetes API" not in message
+    assert "403" in message
+    assert "Forbidden" in message
+    assert "pods is forbidden" in message
+
+
+def test_list_pods_bad_request_does_not_claim_unreachable(connected_client):
+    # Reproduced on a real, fully-reachable cluster: an invalid label
+    # selector syntax ("app=@@@") gets a 400 Bad Request back, not a
+    # connectivity failure.
+    client, exec_ = connected_client
+    exec_.list_error = ApiException(
+        status=400,
+        reason="Bad Request",
+        body=(
+            '{"kind":"Status","message":"unable to parse requirement: '
+            'values[0][app]: Invalid value: \\"@@@\\""}'
+        ),
+    )
+    with pytest.raises(KubernetesError) as excinfo:
+        client.list_pods("default", "app=@@@")
+    message = str(excinfo.value)
+    assert "could not reach the Kubernetes API" not in message
+    assert "400" in message
+    assert "Bad Request" in message
+    assert "unable to parse requirement" in message
+
+
+def test_list_pods_connection_failure_still_reports_unreachable(connected_client):
+    # A genuine connectivity failure (no response from the cluster at all)
+    # should keep the "could not reach the Kubernetes API" wording.
+    client, exec_ = connected_client
+    exec_.list_error = MaxRetryError("connection refused")
+    with pytest.raises(KubernetesError, match="could not reach the Kubernetes API"):
+        client.list_pods("default", "app=api")
