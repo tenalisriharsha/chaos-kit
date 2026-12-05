@@ -55,10 +55,11 @@ class CoreV1KubernetesClient:
         from kubernetes.config.config_exception import ConfigException
         from urllib3.exceptions import MaxRetryError
 
-        # Caught around every API call below so connection/auth failures
-        # surface as a clean KubernetesError instead of a raw urllib3 or
-        # kubernetes-client traceback.
-        self._connection_errors = (MaxRetryError, ApiException)
+        # Caught around every API call below so connectivity failures and
+        # API-level rejections surface as a clean KubernetesError instead of
+        # a raw urllib3 or kubernetes-client traceback.
+        self._connection_errors = MaxRetryError
+        self._api_errors = ApiException
         try:
             config.load_kube_config()
         except Exception as kubeconfig_exc:
@@ -79,6 +80,11 @@ class CoreV1KubernetesClient:
             return fn(*args, **kwargs)
         except self._connection_errors as exc:
             raise KubernetesError(f"could not reach the Kubernetes API: {exc}") from exc
+        except self._api_errors as exc:
+            # The cluster was reached and answered; the request itself was
+            # rejected (bad syntax, RBAC, missing resource, etc.), so this
+            # must not be reported as a connectivity failure.
+            raise KubernetesError(f"the Kubernetes API rejected the request: {exc}") from exc
 
     def list_pods(self, namespace: str, label_selector: str) -> list[str]:
         pods = self._call(
