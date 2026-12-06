@@ -92,6 +92,21 @@ def test_check_pass(experiment_file, prometheus, capsys):
     assert prometheus.queries == ["rate(errors[5m])"]
 
 
+def test_check_rounds_unrounded_float_probe_value(experiment_file, prometheus, capsys):
+    """histogram_quantile() on real Prometheus data routinely returns values
+    like 0.09900000000000002 (linear interpolation across bucket
+    boundaries). `chaoskit check`'s output must show a readable rounded
+    value, not raw float repr."""
+    ugly_value = 0.1 + 0.2 - 0.3 + 0.099  # 0.09900000000000006
+    prometheus.respond_value(ugly_value)
+    rc = main(["check", str(experiment_file), "--prometheus", prometheus.url])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert repr(ugly_value) not in out
+    assert str(ugly_value) not in out
+    assert "value=0.099 " in out
+
+
 def test_check_fail(experiment_file, prometheus, capsys):
     prometheus.respond_value(0.5)
     rc = main(["check", str(experiment_file), "--prometheus", prometheus.url])

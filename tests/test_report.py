@@ -75,6 +75,19 @@ def test_text_report_passed(k8s):
     assert "Verdict: experiment PASSED" in text
 
 
+def test_text_report_rounds_unrounded_float_probe_values(k8s):
+    """histogram_quantile() on real Prometheus data routinely returns values
+    like 0.09900000000000002 (linear interpolation across bucket
+    boundaries). The text report must show a readable rounded value, not
+    raw float repr."""
+    ugly_value = 0.1 + 0.2 - 0.3 + 0.099  # 0.09900000000000006
+    text = render_text(_run([ugly_value, ugly_value], k8s))
+
+    assert repr(ugly_value) not in text
+    assert str(ugly_value) not in text
+    assert "value=0.099 " in text
+
+
 def test_text_report_failed(k8s):
     text = render_text(_run([0.1, 0.9], k8s))
 
@@ -116,6 +129,19 @@ def test_text_report_partial_failure(k8s):
     assert "Injection failed: no pods found matching 'app=api'" in text
     assert "Post-injection steady state:" not in text
     assert "experiment PARTIAL FAILURE" in text
+
+
+def test_json_report_keeps_full_precision_probe_value(k8s):
+    """Rounding the human-readable text report must not touch the
+    machine-readable JSON report: exact values matter for consumers that
+    parse it."""
+    ugly_value = 0.1 + 0.2 - 0.3 + 0.099  # 0.09900000000000006
+    result = _run([ugly_value, ugly_value], k8s)
+
+    assert report_dict(result)["steady_state"]["pre"][0]["value"] == ugly_value
+    data = json.loads(render_json(result))
+    assert data["steady_state"]["pre"][0]["value"] == ugly_value
+    assert data["steady_state"]["post"][0]["value"] == ugly_value
 
 
 def test_json_report_structure(k8s):
