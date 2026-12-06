@@ -107,7 +107,7 @@ def _print_probe_results(results: list) -> None:
         status = "PASS" if result.passed else "FAIL"
         probe = result.probe
         print(
-            f"{status} {probe.name}: value={result.value} "
+            f"{status} {probe.name}: value={report.format_probe_value(result.value)} "
             f"(expected {probe.operator} {probe.threshold})"
         )
 

@@ -49,11 +49,17 @@ def _verdict_line(result: RunResult) -> str:
     return "experiment FAILED (steady state violated after injection)"
 
 
+def format_probe_value(value: float) -> str:
+    """Format a probe value for human-readable display, rounding away
+    float noise (e.g. histogram_quantile() returning 0.09900000000000006)."""
+    return str(round(value, 6))
+
+
 def _probe_line(result: ProbeResult) -> str:
     status = "PASS" if result.passed else "FAIL"
     probe = result.probe
     return (
-        f"  {status} {probe.name}: value={result.value} "
+        f"  {status} {probe.name}: value={format_probe_value(result.value)} "
         f"(expected {probe.operator} {probe.threshold})"
     )
 
