@@ -4,7 +4,10 @@ version range, and the README must tell users to install it that way."""
 
 import pathlib
 import re
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 has no tomllib
+    import tomli as tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
