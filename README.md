@@ -179,9 +179,10 @@ from every pod it added it to before exiting, instead of waiting out
 `duration`; the run then exits `130`.
 
 `chaoskit run` requires a kubeconfig (or in-cluster config) and the optional
-`kubernetes` Python package (`pip install kubernetes`). It verifies the
-steady-state hypothesis first and aborts without injecting anything if the
-system is already unhealthy.
+`kubernetes` Python package, installed via the `k8s` extra
+(`pip install chaos-kit[k8s]`). It verifies the steady-state hypothesis
+first and aborts without injecting anything if the system is already
+unhealthy.
 
 ## Development
 
