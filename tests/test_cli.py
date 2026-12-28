@@ -132,6 +132,17 @@ def fake_k8s(monkeypatch):
     return client
 
 
+@pytest.mark.parametrize("command", ["check", "run"])
+def test_malformed_prometheus_url(command, experiment_file, fake_k8s, capsys):
+    rc = main([command, str(experiment_file), "--prometheus", "not-a-url"])
+    assert rc == 2
+    error = capsys.readouterr().err
+    assert "invalid prometheus URL" in error
+    assert "not-a-url" in error
+    assert "returned" not in error
+    assert fake_k8s.deleted == []
+
+
 def test_run_pass(experiment_file, prometheus, fake_k8s, capsys):
     prometheus.respond_value(0.001)  # pre-check
     prometheus.respond_value(0.002)  # post-check

@@ -41,9 +41,14 @@ class PrometheusClient:
         )
         try:
             with urllib.request.urlopen(url, timeout=self.timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+                body = resp.read()
         except OSError as exc:
             raise SteadyStateError(f"prometheus query failed: {exc}") from exc
+        except ValueError as exc:
+            raise SteadyStateError(f"invalid prometheus URL: {exc}") from exc
+
+        try:
+            payload = json.loads(body.decode("utf-8"))
         except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError
             raise SteadyStateError(
                 f"prometheus returned a non-JSON response from {url}: {exc}"
