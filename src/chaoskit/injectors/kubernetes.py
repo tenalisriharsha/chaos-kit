@@ -83,8 +83,16 @@ class CoreV1KubernetesClient:
         except self._api_errors as exc:
             # The cluster was reached and answered; the request itself was
             # rejected (bad syntax, RBAC, missing resource, etc.), so this
-            # must not be reported as a connectivity failure.
-            raise KubernetesError(f"the Kubernetes API rejected the request: {exc}") from exc
+            # must not be reported as a connectivity failure. Built from
+            # status/reason/body directly rather than str(exc): the latter
+            # also dumps the raw HTTP response headers (Audit-Id,
+            # X-Kubernetes-Pf-*, Content-Length, Date, ...) whenever
+            # exc.headers is set, which it always is on a real cluster,
+            # breaking the report's single-line format.
+            raise KubernetesError(
+                "the Kubernetes API rejected the request: "
+                f"({exc.status}) {exc.reason}: {exc.body}"
+            ) from exc
 
     def list_pods(self, namespace: str, label_selector: str) -> list[str]:
         pods = self._call(
